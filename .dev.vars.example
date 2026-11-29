@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local use. Never commit real keys.
+# AI is only used as a labelled estimate when market sources are unavailable.
+# GROQ_API_KEY=""
+# GEMINI_API_KEY=""
+# OPENROUTER_API_KEY=""
+# MANSA_API_KEY=""

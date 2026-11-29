@@ -41,7 +41,8 @@ export type ServerSnapshot = { t: number; r: Record<string, [number, number]> };
 const HISTORY_ENDPOINT = (() => {
   const base = import.meta.env.VITE_API_URL;
   if (!base) return '/api/history';
-  return `${String(base).replace(/\/+$/, '')}/history`;
+  const endpoint = String(base).replace(/\/+$/, '');
+  return `${endpoint.replace(/\/rates$/, '')}/history`;
 })();
 
 // Real hourly snapshots recorded by the worker. Returns [] if unavailable.
