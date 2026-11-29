@@ -131,6 +131,7 @@ async function fetchOfficialRates() {
 		});
 		if (!response.ok) throw new Error('API failed');
 		const data: any = await response.json();
+		if (!data?.rates || !Number.isFinite(data.rates.NGN) || data.rates.NGN <= 0) throw new Error('Invalid reference rates');
 		return { rates: data.rates, usdToNgn: data.rates.NGN };
 	} catch (e) {
 		console.error('Failed to fetch official rates:', e);
@@ -171,14 +172,14 @@ async function fetchStreetRatesWithAI(
 
 	const prompt = `Today is ${today}. Estimate current Nigerian naira (NGN) parallel/black market exchange rates.
 
-Anchor: The live official USD/NGN rate today is ${officialUsdToNgn} (from exchangerate-api.com).
-The Nigerian parallel market currently trades roughly 5–15% above the official rate.
+Anchor: The latest available USD/NGN reference rate is ${officialUsdToNgn} from ExchangeRate-API. This is not a verified parallel market quote.
+These are rough estimates, not observed market quotes. Do not invent sources.
 Derive all other currency pairs mathematically:
   NGN_parallel = (USD_parallel_rate) ÷ (foreign_currency_per_USD)
 For example, if USD parallel sell = X, then GBP parallel sell ≈ X × 1.27 (current GBP/USD cross).
 
 Return ONLY valid JSON — no explanation, no markdown:
-{"rates": [{"code":"USD","buy":XXXX,"sell":XXXX},...], "sources": ["NgnRates.com","AbokiFX"]}
+{"rates": [{"code":"USD","buy":1234,"sell":1250}]}
 
 Rules:
 - Numbers only for buy/sell (no strings, no ₦ symbol).
@@ -399,7 +400,7 @@ async function recordSnapshot(env: Env, rates: any[], minGapMs: number): Promise
 		if (last && now - last.t < minGapMs) return;
 		const r: Record<string, [number, number]> = {};
 		for (const rate of rates) {
-			if (Number.isFinite(rate.buy) && Number.isFinite(rate.sell)) r[rate.code] = [rate.buy, rate.sell];
+			if ((rate.quality === 'live' || rate.quality === 'derived') && Number.isFinite(rate.buy) && Number.isFinite(rate.sell)) r[rate.code] = [rate.buy, rate.sell];
 		}
 		hist.push({ t: now, r });
 		const trimmed = hist.filter((p) => now - p.t <= HISTORY_KEEP_MS);
@@ -440,14 +441,12 @@ async function computeRates(env: Env): Promise<any> {
 					const officialRate = officialUsdToNgn / currencyToUsd;
 					return { ...init, official: Math.round(officialRate * 100) / 100 };
 				}
-				return init;
+				return { ...init, official: undefined };
 			});
 
 			let aiParsed: ParsedAiResponse = { rates: [] };
-			let sources: string[] = ['Official Exchange API'];
+			let sources: string[] = officialData ? ['ExchangeRate-API reference rates'] : [];
 			let isFallback = true;
-			let quotaError = false;
-			let modelErrorSummary = '';
 
 			const providersToTry: Array<{ provider: string; url: string; key: string; model: string }> = [];
 			if (groqKey) {
@@ -472,7 +471,7 @@ async function computeRates(env: Env): Promise<any> {
 				usdSources.push({ name: 'NgnRates.com', buy: live.USD.buy, sell: live.USD.sell });
 			}
 			const luno = await fetchLunoUsd();
-			if (luno) usdSources.push({ name: 'Luno', buy: luno.buy as number, sell: luno.sell as number });
+			if (luno) usdSources.push({ name: 'Luno USDT/NGN proxy', buy: luno.buy as number, sell: luno.sell as number });
 			const mansa = await getMansaUsd(env, usdSources.length < 2);
 			if (mansa) usdSources.push({ name: 'MansaAPI', buy: mansa.buy as number, sell: mansa.sell as number });
 			if (usdSources.length > 0) {
@@ -482,33 +481,26 @@ async function computeRates(env: Env): Promise<any> {
 			}
 
 			// AI is only a fallback when live market data could not be fetched.
-			if (!live && providersToTry.length > 0) {
-				const failures: string[] = [];
+			if (!live && officialData && providersToTry.length > 0) {
 				for (const { provider, url, key, model } of providersToTry) {
 					try {
-						const { parsed, rawText } = await fetchStreetRatesWithAI(
+						const { parsed } = await fetchStreetRatesWithAI(
 							url, key, model, officialUsdToNgn, provider, env,
 						);
-						aiParsed = parsed;
-						isFallback = false;
-						sources.push(`${provider} (${model})`);
-
-						const modelSources = parsed.sources || [];
-						if (modelSources.length > 0) sources.push(...modelSources);
-
-						const lowered = rawText.toLowerCase();
-						if (lowered.includes('ngnrates')) sources.push('NgnRates.com');
-						if (lowered.includes('abokifx')) sources.push('AbokiFX');
+						const validRates = (Array.isArray(parsed.rates) ? parsed.rates : []).filter((r) =>
+							FALLBACK_RATES.some((known) => known.code === r.code) &&
+							Number.isFinite(r.buy) && Number.isFinite(r.sell) &&
+							(r.buy as number) > 0 && (r.sell as number) >= (r.buy as number),
+						);
+						if (!validRates.length) throw new Error('No valid rate estimates returned');
+						aiParsed = { rates: validRates };
+						// A model estimate is not a verified quote and must not feed alerts or history.
+						sources.push(`${provider} model estimate`);
 						break;
 					} catch (err: any) {
 						const msg = String(err?.message || err);
 						console.error(`${provider} failed (${model}):`, msg);
-						failures.push(`${model}: ${msg}`);
-						if (msg.includes('429')) quotaError = true;
 					}
-				}
-				if (isFallback && failures.length > 0) {
-					modelErrorSummary = failures.slice(0, 2).join(' | ');
 				}
 			}
 
@@ -527,15 +519,15 @@ async function computeRates(env: Env): Promise<any> {
 					if (q && (q.buy || q.sell)) {
 						const buy = q.buy ?? round2((q.sell as number) / spread);
 						const sell = q.sell ?? round2((q.buy as number) * spread);
-						return { ...rate, buy, sell, quality: 'live', lastUpdated: now };
+						return { ...rate, buy, sell, quality: q.buy && q.sell && !(rate.code === 'USD' && usdSources.some(source => source.name.includes('proxy'))) ? 'live' : 'derived', checkedAt: now };
 					}
-					if (rate.official) {
+					if (officialData?.rates?.[rate.code] && rate.official) {
 						return {
 							...rate,
 							buy: round2(rate.official * (1 + buyPrem)),
 							sell: round2(rate.official * (1 + sellPrem)),
 							quality: 'derived',
-							lastUpdated: now,
+							checkedAt: now,
 						};
 					}
 					return { ...rate, quality: 'estimate' };
@@ -543,23 +535,25 @@ async function computeRates(env: Env): Promise<any> {
 				isFallback = false;
 				dataQuality = 'live';
 				sources.push(...usdSources.map((x) => `${x.name} (USD)`));
-				if (live.EUR || live.GBP) sources.push('NgnRates.com (live black-market quotes)');
+				if (Object.keys(live).some(code => code !== 'USD') || usdSources.some(source => source.name === 'NgnRates.com')) sources.push('NgnRates.com');
 			} else mergedRates = mergedRates.map((rate) => {
 				const found = aiParsed.rates?.find((r) => r.code === rate.code);
 				if (found && (found.buy || found.sell)) {
 					return {
 						...rate,
-						buy: Math.max(Number(found.buy), rate.official || 0),
-						sell: Math.max(Number(found.sell), (rate.official || 0) + 5),
-						lastUpdated: new Date().toISOString(),
+						buy: found.buy,
+						sell: found.sell,
+						quality: 'ai',
+						checkedAt: new Date().toISOString(),
 					};
 				}
-				if (isFallback && rate.official) {
+				if (isFallback && officialData?.rates?.[rate.code] && rate.official) {
 					return {
 						...rate,
 						buy: Math.round(rate.official * 1.04 * 100) / 100,
 						sell: Math.round(rate.official * 1.06 * 100) / 100,
-						lastUpdated: new Date().toISOString(),
+						quality: 'estimate',
+						checkedAt: new Date().toISOString(),
 					};
 				}
 				return rate;
@@ -572,9 +566,7 @@ async function computeRates(env: Env): Promise<any> {
 				dataQuality,
 				liveCurrencies: live ? Object.keys(live) : [],
 				usdSources,
-				error: quotaError
-					? `API rate limit reached. Using smart estimates.${modelErrorSummary ? ` ${modelErrorSummary}` : ''}`
-					: modelErrorSummary || null,
+				error: !live && !aiParsed.rates?.length ? 'Market quotes are unavailable. Showing estimates.' : null,
 			});
 		} catch (err: any) {
 			console.error('Handler error:', err);
@@ -582,7 +574,7 @@ async function computeRates(env: Env): Promise<any> {
 				rates: FALLBACK_RATES,
 				sources: ['Offline Estimates'],
 				isFallback: true,
-				error: err instanceof Error ? err.message : 'Internal Error',
+				error: 'Rates are temporarily unavailable. Showing estimates.',
 			});
 		}
 }

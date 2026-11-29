@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { V2 } from './components/V2';
 import { Header } from './components/Header';
 import { Converter } from './components/Converter';
 import { RateCard } from './components/RateCard';
@@ -207,32 +208,36 @@ export default function App() {
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [sources, setSources] = useState<string[]>([]);
 
-  const [isOffline, setIsOffline] = useState<boolean>(false);
+  const [isOffline, setIsOffline] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
+  const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('nairawatch_theme');
+    return saved === 'light' || saved === 'dark' ? saved : 'system';
+  });
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDarkMode = theme === 'system' ? systemDark : theme === 'dark';
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const changeTheme = (next: 'system' | 'light' | 'dark') => {
+    setTheme(next);
+    if (next === 'system') localStorage.removeItem('nairawatch_theme');
+    else localStorage.setItem('nairawatch_theme', next);
+  };
 
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>('24h');
   const [trendSeriesByCode, setTrendSeriesByCode] = useState<Record<string, TrendPoint[]>>({});
   const [rateHistory, setRateHistory] = useState<Record<string, RateSnapshot[]>>({});
   const [regionFilter, setRegionFilter] = useState<RegionLabel>('All');
-  const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [alerts, setAlerts] = useState<PriceAlert[]>(() => loadAlerts());
   const [alertCode, setAlertCode] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
-
-  useEffect(() => {
-    const checkTimeForTheme = () => {
-      const hour = new Date().getHours();
-      const isDayTime = hour >= 7 && hour < 19;
-      setIsDarkMode(!isDayTime);
-    };
-
-    checkTimeForTheme();
-    const timer = setInterval(checkTimeForTheme, 60000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (isDarkMode) {
@@ -243,7 +248,7 @@ export default function App() {
   }, [isDarkMode]);
 
   const toggleTheme = () => {
-    setIsDarkMode(prev => !prev);
+    changeTheme(isDarkMode ? 'light' : 'dark');
   };
 
   const loadRates = async (manual = false) => {
@@ -317,26 +322,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setWatchlist(loadWatchlist());
-  }, []);
-
-  useEffect(() => {
     saveWatchlist(watchlist);
   }, [watchlist]);
 
   useEffect(() => {
-    if (!rates.length || !alerts.length) return;
+    if (!rates.length || !alerts.length || isOffline) return;
     let changed = false;
     const updated = alerts.map((alert) => {
       const rate = rates.find((r) => r.code === alert.code);
-      if (!rate) return alert;
+      if (!rate || (rate.quality !== 'live' && rate.quality !== 'derived')) return alert;
+      const current = alert.side === 'sell' ? rate.buy : rate.sell;
       const triggered =
-        (alert.direction === 'above' && rate.sell >= alert.threshold) ||
-        (alert.direction === 'below' && rate.sell <= alert.threshold);
+        (alert.direction === 'above' && current >= alert.threshold) ||
+        (alert.direction === 'below' && current <= alert.threshold);
       if (triggered && !alert.fired) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return alert;
         if ('Notification' in window && Notification.permission === 'granted') {
           new Notification(`NairaWatch: ${rate.code} Alert`, {
-            body: `${rate.code} sell rate (₦${rate.sell.toLocaleString()}) is ${alert.direction} ₦${alert.threshold.toLocaleString()}`,
+            body: `${rate.code} ${alert.side === 'sell' ? 'sell' : 'buy'} price (₦${current.toLocaleString()}) is ${alert.direction} ₦${alert.threshold.toLocaleString()}`,
           });
         }
         changed = true;
@@ -352,7 +355,7 @@ export default function App() {
       setAlerts(updated);
       saveAlerts(updated);
     }
-  }, [rates]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rates, isOffline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addAlert = (alertData: Omit<PriceAlert, 'id' | 'fired'>) => {
     const newAlert: PriceAlert = {
@@ -379,7 +382,7 @@ export default function App() {
     if (rates.length === 0) return;
     // Only record real (non-fallback) rates, and keep them in memory only.
     if (isOffline) return;
-    setRateHistory((prev) => appendRateHistory(prev, rates));
+    setRateHistory((prev) => appendRateHistory(prev, rates.filter(rate => rate.quality === 'live' || rate.quality === 'derived')));
   }, [rates, isOffline]);
 
   useEffect(() => {
@@ -559,267 +562,8 @@ export default function App() {
     }, {});
   }, [rates]);
 
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-8 transition-colors duration-300">
-      <Header
-        lastUpdated={lastUpdated}
-        onRefresh={() => loadRates(true)}
-        onShare={() => setShowShare(true)}
-        isLoading={isLoading}
-        isDarkMode={isDarkMode}
-        toggleTheme={toggleTheme}
-        refreshesRemaining={refreshesRemaining}
-      />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <section className="max-w-3xl mx-auto">
-          <Converter rates={rates} />
-        </section>
-
-        <section>
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between mb-8 gap-6">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-1">Current Market Rates</h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Tap any card to view trend analytics.</p>
-            </div>
-
-            <div className="flex flex-col items-start md:items-end gap-2">
-              {isOffline ? (
-                <>
-                  <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1 text-xs font-medium text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                    <WifiOff className="w-3 h-3 mr-2" />
-                    Offline / Estimates
-                  </span>
-                  <p className="text-xs text-slate-500 dark:text-slate-500 font-medium md:text-right">
-                    Live updates paused. Showing estimated rates.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <span className="inline-flex items-center rounded-full bg-emerald-100 dark:bg-emerald-900/30 px-3 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 animate-pulse border border-emerald-200 dark:border-emerald-800/30">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 mr-2"></span>
-                    Live Updates
-                  </span>
-                  <p className="text-xs text-emerald-600 dark:text-emerald-500/70 font-medium md:text-right">
-                    Live Parallel Market Estimates
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <DailySummaryCard items={dailySummary.items} isReady={dailySummary.isReady} />
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3 flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-500" />
-                Top Gainers ({trendPeriod})
-              </h3>
-              <div className="space-y-2">
-                {trendLeaders.gainers.map((item) => (
-                  <div key={item.code} className="flex items-center gap-3 text-sm">
-                    <div className="min-w-0">
-                      <div className="font-medium text-slate-800 dark:text-slate-100">{item.code}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {currencyNameByCode[item.code] || item.code}
-                      </div>
-                    </div>
-                    <span className="flex-1 border-b border-dotted border-slate-200 dark:border-slate-700/60" />
-                    <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">+{item.pct.toFixed(2)}%</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3 flex items-center gap-2">
-                <TrendingDown className="w-4 h-4 text-red-500" />
-                Top Decliners ({trendPeriod})
-              </h3>
-              <div className="space-y-2">
-                {trendLeaders.decliners.map((item) => (
-                  <div key={item.code} className="flex items-center gap-3 text-sm">
-                    <div className="min-w-0">
-                      <div className="font-medium text-slate-800 dark:text-slate-100">{item.code}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {currencyNameByCode[item.code] || item.code}
-                      </div>
-                    </div>
-                    <span className="flex-1 border-b border-dotted border-slate-200 dark:border-slate-700/60" />
-                    <span className="text-red-600 dark:text-red-400 tabular-nums">{item.pct.toFixed(2)}%</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-6">
-            <div className="flex items-end justify-between gap-4 mb-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Your Watchlist</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  Pin currencies with the ⭐ on any card.
-                </p>
-              </div>
-              {watchlist.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setWatchlist([])}
-                  className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-
-            {watchlistRates.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm text-slate-600 dark:text-slate-300">
-                No currencies pinned yet.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {watchlistRates.map((rate) => (
-                  <RateCard
-                    key={`watch_${rate.code}`}
-                    rate={rate}
-                    isWatched
-                    onToggleWatch={toggleWatch}
-                    onOpenTrend={() => setSelectedCode(rate.code)}
-                    hasAlert={alerts.some((a) => a.code === rate.code)}
-                    onOpenAlert={setAlertCode}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="my-6 border-t border-slate-200 dark:border-slate-800" />
-
-          <div className="flex flex-wrap gap-2 mb-6">
-            {REGION_LABELS.map((label) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setRegionFilter(label)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
-                  regionFilter === label
-                    ? 'bg-emerald-500 text-white border-emerald-500'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-300/60 hover:text-emerald-600 dark:hover:text-emerald-400'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredRates.map((rate) => (
-              <RateCard
-                key={rate.code}
-                rate={rate}
-                isWatched={watchlist.includes(rate.code)}
-                onToggleWatch={toggleWatch}
-                onOpenTrend={() => setSelectedCode(rate.code)}
-                hasAlert={alerts.some((a) => a.code === rate.code)}
-                onOpenAlert={setAlertCode}
-              />
-            ))}
-          </div>
-        </section>
-
-        {!!errorMsg && (
-          <section className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-xl px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-            {errorMsg}
-          </section>
-        )}
-
-        <footer className="border-t border-slate-200 dark:border-slate-800 pt-8 mt-8">
-          <div className="bg-slate-900 dark:bg-slate-900/50 rounded-2xl p-6 md:p-8 text-slate-300 border border-transparent dark:border-slate-800">
-            <div className="grid md:grid-cols-2 gap-8">
-              <div>
-                <h3 className="text-white font-bold text-lg mb-2">About NairaWatch</h3>
-                <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                  NairaWatch aggregates Nigerian parallel market exchange rates using a hybrid model that blends official reference data with AI-assisted analysis of real-world market signals.
-                </p>
-                <p className="text-xs text-slate-500">
-                  *Rates reflect real-world street pricing trends but may vary by location, volume, and vendor. Always confirm before completing a transaction.
-                </p>
-              </div>
-              <div>
-                <h4 className="text-white font-semibold text-sm mb-3">Data Sources</h4>
-                <ul className="space-y-2 text-sm">
-                  {(() => {
-                    const marketSources = sources.filter(
-                      (s) =>
-                        !s.startsWith('Groq') &&
-                        !s.startsWith('OpenRouter') &&
-                        s !== 'Official Exchange API' &&
-                        !/llama|gemma|qwen|mistral/i.test(s),
-                    );
-                    if (marketSources.length > 0) {
-                      return marketSources.slice(0, 4).map((source, idx) => (
-                        <li key={idx} className="flex items-center">
-                          <ExternalLink className="h-3 w-3 mr-2 text-emerald-500" />
-                          <span className="truncate">{source}</span>
-                        </li>
-                      ));
-                    }
-                    if (sources.length > 0) {
-                      return (
-                        <li className="flex items-center text-slate-400">
-                          <Info className="h-3 w-3 mr-2" />
-                          <span>Parallel market analysis</span>
-                        </li>
-                      );
-                    }
-                    return (
-                      <li className="flex items-center text-slate-500">
-                        <Info className="h-3 w-3 mr-2" />
-                        <span>Searching live sources…</span>
-                      </li>
-                    );
-                  })()}
-                </ul>
-              </div>
-            </div>
-
-            <div className="mt-8 pt-8 border-t border-slate-800 text-center text-xs text-slate-500">
-              &copy; {new Date().getFullYear()} NairaWatch. Made by <a href="https://studio.tomiabe.com" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300 transition-colors">Tomi Abe Studio</a>.
-            </div>
-          </div>
-        </footer>
-      </main>
-
-      {selectedRate && (
-        <TrendModal
-          rate={selectedRate}
-          points={selectedTrend}
-          period={trendPeriod}
-          onPeriodChange={setTrendPeriod}
-          onClose={() => setSelectedCode(null)}
-        />
-      )}
-
-      {alertCode && (() => {
-        const alertRate = rates.find((r) => r.code === alertCode);
-        return alertRate ? (
-          <AlertsModal
-            rate={alertRate}
-            alerts={alerts}
-            onAdd={addAlert}
-            onRemove={removeAlert}
-            onClose={() => setAlertCode(null)}
-          />
-        ) : null;
-      })()}
-
-      {showShare && (
-        <ShareModal
-          rates={rates}
-          watchlist={watchlist}
-          onClose={() => setShowShare(false)}
-        />
-      )}
-    </div>
-  );
+  return <>
+    <V2 rates={rates} watchlist={watchlist} alerts={alerts} history={trendSeriesByCode} period={trendPeriod} setPeriod={setTrendPeriod} toggleWatch={toggleWatch} addAlert={addAlert} removeAlert={removeAlert} sources={sources} offline={isOffline} loading={isLoading} updated={lastUpdated} refresh={() => loadRates(true)} share={() => setShowShare(true)} isDark={isDarkMode} theme={theme} setTheme={changeTheme} toggleTheme={toggleTheme} error={errorMsg} />
+    {showShare && <ShareModal rates={rates} watchlist={watchlist} onClose={() => setShowShare(false)} />}
+  </>;
 }

@@ -43,7 +43,7 @@ function buildCanvas(rates: CurrencyRate[], codes: string[]): HTMLCanvasElement 
   // Tagline
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
   ctx.font = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText('₦ Parallel Market Rates', 32, 70);
+  ctx.fillText('Parallel market rates and estimates', 32, 70);
 
   // Date
   const dateStr = new Date().toLocaleString('en-NG', {
@@ -100,7 +100,7 @@ function buildCanvas(rates: CurrencyRate[], codes: string[]): HTMLCanvasElement 
     ctx.textAlign = 'right';
     ctx.font = '9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.32)';
-    ctx.fillText('BUY', W / 2 - 16, midY - 9);
+    ctx.fillText('YOU SELL', W / 2 - 16, midY - 9);
 
     ctx.font = '14px -apple-system, BlinkMacSystemFont, "Courier New", monospace';
     ctx.fillStyle = 'rgba(255,255,255,0.58)';
@@ -109,7 +109,7 @@ function buildCanvas(rates: CurrencyRate[], codes: string[]): HTMLCanvasElement 
     // Sell label + value
     ctx.font = '9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillStyle = 'rgba(52,211,153,0.55)';
-    ctx.fillText('SELL', W - 32, midY - 9);
+    ctx.fillText('YOU BUY', W - 32, midY - 9);
 
     ctx.font = 'bold 16px -apple-system, BlinkMacSystemFont, "Courier New", monospace';
     ctx.fillStyle = '#34d399';
@@ -200,7 +200,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ rates, watchlist, onClos
           await navigator.share({
             files: [file],
             title: 'NairaWatch',
-            text: `₦ Parallel Market Rates — ${new Date().toLocaleDateString('en-NG')}`,
+            text: `Parallel market rates and estimates · ${new Date().toLocaleDateString('en-NG')}`,
           });
         } catch {
           // user cancelled
@@ -218,6 +218,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ rates, watchlist, onClos
           <h3 className="text-base font-bold text-slate-900 dark:text-white">Share Rate Card</h3>
           <button
             onClick={onClose}
+            aria-label="Close share card"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
@@ -233,7 +234,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ rates, watchlist, onClos
           {/* Currency picker */}
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">
-              Currencies — {selected.length} selected (max 8)
+              Currencies: {selected.length} selected (max 8)
             </p>
             <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
               {rates.map((r) => {

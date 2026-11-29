@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRightLeft, Calculator, Search, Check, ChevronDown } from 'lucide-react';
+import { ArrowRightLeft, Calculator, Search, Check, ChevronDown, X } from 'lucide-react';
 import { CurrencyRate, CurrencyCode } from '../types';
 import { EMOJI_STYLE } from './emojiStyles';
+import { convertAmount } from '../services/conversion.js';
 
 interface ConverterProps {
     rates: CurrencyRate[];
+    variant?: 'v2';
+    defaultCurrency?: string;
 }
 
 interface CurrencySelectProps {
@@ -12,16 +15,20 @@ interface CurrencySelectProps {
     value: string;
     onChange: (code: string) => void;
     rates: CurrencyRate[];
+    includeNaira?: boolean;
 }
 
-const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange, rates }) => {
+const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange, rates, includeNaira = true }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState("");
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const pickerRef = useRef<HTMLDivElement>(null);
+    const closePicker = () => { setIsOpen(false); triggerRef.current?.focus(); };
 
     // Combine NGN + rates for the list
     const allCurrencies = [
-        { code: CurrencyCode.NGN, name: 'Nigerian Naira', flag: '🇳🇬' },
+        ...(includeNaira ? [{ code: CurrencyCode.NGN, name: 'Nigerian Naira', flag: '🇳🇬' }] : []),
         ...rates
     ];
 
@@ -39,8 +46,18 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                 setIsOpen(false);
             }
         }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && pickerRef.current) { event.preventDefault(); closePicker(); }
+            if (event.key === 'Tab' && pickerRef.current && window.matchMedia('(max-width: 700px)').matches) {
+                const elements = Array.from(pickerRef.current.querySelectorAll<HTMLElement>('button, input'));
+                const first = elements[0], last = elements[elements.length - 1];
+                if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+                else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+            }
+        };
         document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => { document.removeEventListener("mousedown", handleClickOutside); document.removeEventListener('keydown', handleKeyDown); };
     }, [wrapperRef]);
 
     // Reset search when opening
@@ -56,7 +73,10 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
             <div className="relative">
                 <button
                     type="button"
+                    ref={triggerRef}
                     onClick={() => setIsOpen(!isOpen)}
+                    aria-expanded={isOpen}
+                    aria-label={`${label}: ${selectedCurrency.code}`}
                     className="w-full bg-slate-100 dark:bg-slate-800 border border-transparent hover:border-emerald-500/50 hover:bg-slate-200 dark:hover:bg-slate-700/50 rounded-xl px-3 py-3 flex items-center justify-between transition-all group"
                 >
                     <div className="flex items-center gap-3 overflow-hidden">
@@ -76,13 +96,15 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                 </button>
 
                 {isOpen && (
-                    <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl ring-1 ring-black/5 z-50 overflow-hidden flex flex-col max-h-[320px] animate-in fade-in zoom-in-95 duration-100">
+                    <div ref={pickerRef} role="dialog" aria-label="Choose a currency" className="v2-picker-dialog absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl ring-1 ring-black/5 z-50 overflow-hidden flex flex-col max-h-[320px] animate-in fade-in zoom-in-95 duration-100">
+                        <div className="v2-picker-header"><strong>Choose a currency</strong><button type="button" onClick={closePicker} aria-label="Close currency picker"><X size={20}/></button></div>
                         <div className="p-2 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                                 <input
                                     type="text"
                                     placeholder="Search currency..."
+                                    aria-label="Search currencies"
                                     className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg text-sm border-none focus:ring-2 focus:ring-emerald-500 text-slate-900 dark:text-white placeholder-slate-400"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
@@ -97,7 +119,7 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                                     key={currency.code}
                                     onClick={() => {
                                         onChange(currency.code);
-                                        setIsOpen(false);
+                                        closePicker();
                                     }}
                                     className={`w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors ${value === currency.code ? 'bg-emerald-50 dark:bg-emerald-900/20' : ''}`}
                                 >
@@ -128,42 +150,32 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
     );
 };
 
-export const Converter: React.FC<ConverterProps> = ({ rates }) => {
+export const Converter: React.FC<ConverterProps> = ({ rates, variant, defaultCurrency = 'USD' }) => {
     const [amount, setAmount] = useState<string>('1');
+    const [v2Currency, setV2Currency] = useState(defaultCurrency);
+    const [v2Side, setV2Side] = useState<'buy' | 'sell'>('buy');
     const [fromCurrency, setFromCurrency] = useState<string>(CurrencyCode.USD);
     const [toCurrency, setToCurrency] = useState<string>(CurrencyCode.NGN);
-    const [result, setResult] = useState<number>(0);
-
-    // Helper to get rate against NGN
-    const getRateInNGN = (code: string): number => {
-        if (code === CurrencyCode.NGN) return 1;
-        const rate = rates.find(r => r.code === code);
-        // Use average of buy/sell for a mid-market estimate
-        return rate ? (rate.buy + rate.sell) / 2 : 0;
-    };
-
-    useEffect(() => {
-        const numAmount = parseFloat(amount);
-        if (isNaN(numAmount)) {
-            setResult(0);
-            return;
-        }
-
-        const fromRate = getRateInNGN(fromCurrency);
-        const toRate = getRateInNGN(toCurrency);
-
-        if (toRate === 0) return;
-
-        // Convert From -> NGN -> To
-        // (Amount * FromRate) / ToRate
-        const val = (numAmount * fromRate) / toRate;
-        setResult(val);
-    }, [amount, fromCurrency, toCurrency, rates]);
+    const result = convertAmount(amount, fromCurrency, toCurrency, rates);
+    const conversionRate = convertAmount('1', fromCurrency, toCurrency, rates);
 
     const handleSwap = () => {
         setFromCurrency(toCurrency);
         setToCurrency(fromCurrency);
     };
+
+    if (variant === 'v2') {
+        const selected = rates.find(r => r.code === v2Currency);
+        const quote = v2Side === 'buy' ? selected?.sell : selected?.buy;
+        const n = Number(amount);
+        const total = amount !== '' && Number.isFinite(n) && n >= 0 && quote ? n * quote : null;
+        return <section className="v2-card v2-converter">
+            <div className="v2-section-head"><h2>Convert currency</h2><button type="button" className="v2-icon" onClick={() => setV2Side(side => side === 'buy' ? 'sell' : 'buy')} aria-label="Switch between buying and selling"><ArrowRightLeft size={18}/></button></div>
+            <div className="v2-converter-fields"><label className="v2-converter-input">Amount to {v2Side}<input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)} aria-label={`Amount to ${v2Side}`}/></label><div className="v2-converter-output"><span>Estimated {v2Side === 'buy' ? 'cost' : 'amount received'}</span><strong>{total === null ? 'Unavailable' : `₦${total.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}</strong></div></div>
+            <div className="v2-currency-picker"><CurrencySelect label="Currency" value={v2Currency} onChange={setV2Currency} rates={rates} includeNaira={false}/></div>
+            <p>{quote ? `${v2Side === 'buy' ? 'Buying' : 'Selling'} ${v2Currency} at ₦${quote.toLocaleString()} per unit · estimate` : 'Rate unavailable'}</p>
+        </section>;
+    }
 
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl p-6 border border-slate-100 dark:border-slate-800 relative transition-colors duration-300">
@@ -177,17 +189,20 @@ export const Converter: React.FC<ConverterProps> = ({ rates }) => {
             <div className="relative z-10">
                 <h2 className="text-xl font-bold text-slate-800 dark:text-white mb-6 flex items-center">
                     <Calculator className="mr-2 h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                    Quick Converter
+                    Convert currency
                 </h2>
 
                 <div className="grid grid-cols-1 md:grid-cols-[1fr,auto,1fr] gap-4 items-start">
                     {/* From Input */}
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Amount</label>
+                            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 ">Amount you have</label>
                             <div className="relative">
                                 <input
                                     type="number"
+                                    min="0"
+                                    step="any"
+                                    aria-label="Amount you have"
                                     value={amount}
                                     onChange={(e) => setAmount(e.target.value)}
                                     className="block w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 text-2xl font-bold text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 dark:focus:ring-emerald-500/50 transition-colors"
@@ -218,10 +233,10 @@ export const Converter: React.FC<ConverterProps> = ({ rates }) => {
                     {/* To Output */}
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Converted To</label>
+                            <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 ">Estimated amount you receive</label>
                             <div className="relative block w-full rounded-xl border border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/50 dark:bg-emerald-900/10 p-4">
                                 <div className="text-2xl font-bold text-emerald-900 dark:text-emerald-400 text-left md:text-right w-full truncate">
-                                    {result.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                    {result === null ? 'Unavailable' : result.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                                 </div>
                             </div>
                         </div>
@@ -237,9 +252,9 @@ export const Converter: React.FC<ConverterProps> = ({ rates }) => {
 
                 <div className="mt-8 flex justify-center">
                     <p className="text-sm text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2 bg-slate-50 dark:bg-slate-800/50 px-4 py-2 rounded-2xl max-w-fit">
-                        <span>1 {fromCurrency} ≈ {(getRateInNGN(fromCurrency) / getRateInNGN(toCurrency)).toLocaleString(undefined, { maximumFractionDigits: 4 })} {toCurrency}</span>
+                        <span>{conversionRate === null ? 'Rate unavailable' : `1 ${fromCurrency} ≈ ${conversionRate.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${toCurrency}`}</span>
                         <span className="hidden sm:inline text-slate-300">•</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">Estimated Parallel Market Rate</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">Estimated parallel market rate</span>
                     </p>
                 </div>
             </div>

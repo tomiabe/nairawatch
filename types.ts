@@ -6,6 +6,8 @@ export interface CurrencyRate {
   sell: number;
   official?: number;
   lastUpdated?: string;
+  quality?: 'live' | 'derived' | 'estimate' | 'ai';
+  checkedAt?: string;
 }
 
 export interface MarketData {
@@ -26,6 +28,7 @@ export interface PriceAlert {
   id: string;
   code: string;
   direction: 'above' | 'below';
+  side?: 'buy' | 'sell';
   threshold: number;
   fired: boolean;
 }
