@@ -4,6 +4,7 @@ import { TrendPoint, TrendPeriod } from '../types';
 interface TrendChartProps {
   points: TrendPoint[];
   period: TrendPeriod;
+  variant?: 'default' | 'v2';
 }
 
 const formatXLabel = (iso: string, period: TrendPeriod) => {
@@ -13,7 +14,7 @@ const formatXLabel = (iso: string, period: TrendPeriod) => {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 
-export const TrendChart: React.FC<TrendChartProps> = ({ points, period }) => {
+export const TrendChart: React.FC<TrendChartProps> = ({ points, period, variant = 'default' }) => {
   if (points.length < 2) {
     return <div className="text-sm text-slate-500 dark:text-slate-400">Building real rate history. This chart fills in as rates are recorded each hour.</div>;
   }
@@ -53,24 +54,24 @@ export const TrendChart: React.FC<TrendChartProps> = ({ points, period }) => {
                 x2={width - pad}
                 y2={yy}
                 stroke="currentColor"
-                className="text-slate-200 dark:text-slate-700"
-                strokeDasharray="4 4"
+                className={variant === 'v2' ? 'v2-trend-grid' : 'text-slate-200 dark:text-slate-700'}
+                strokeDasharray={variant === 'v2' ? undefined : '4 4'}
               />
             );
           })}
 
-          <path d={path('buy')} fill="none" stroke="#ef4444" strokeWidth="2.5" />
-          <path d={path('sell')} fill="none" stroke="#10b981" strokeWidth="2.5" />
+          {variant !== 'v2' && <path d={path('buy')} fill="none" stroke="#ef4444" strokeWidth="2.5" />}
+          <path d={path('sell')} fill="none" stroke={variant === 'v2' ? '#6366f1' : '#10b981'} strokeWidth="2.5" />
         </svg>
       </div>
 
-      <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div className={variant === 'v2' ? 'v2-trend-labels flex justify-between text-xs' : 'flex justify-between text-xs text-slate-500 dark:text-slate-400'}>
         <span>{formatXLabel(first.timestamp, period)}</span>
         <span>{formatXLabel(mid.timestamp, period)}</span>
         <span>{formatXLabel(last.timestamp, period)}</span>
       </div>
 
-      <div className="flex gap-4 text-xs font-medium">
+      {variant !== 'v2' && <div className="flex gap-4 text-xs font-medium">
         <span className="inline-flex items-center gap-2 text-red-600 dark:text-red-400">
           <span className="w-2 h-2 rounded-full bg-red-500" />
           Buy
@@ -79,7 +80,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ points, period }) => {
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
           Sell
         </span>
-      </div>
+      </div>}
     </div>
   );
 };
