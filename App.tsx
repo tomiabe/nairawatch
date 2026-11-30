@@ -268,22 +268,30 @@ export default function App() {
     setIsLoading(true);
     try {
       const data = await fetchLatestRates();
-      setRates(data.rates);
-      setSources(data.sources);
 
       if (data.isFallback) {
+        // Keep the last verified quotes if this request could only return estimates.
+        // A transient upstream failure should not replace usable cached data.
+        const cached = (() => {
+          try { return window.localStorage.getItem(CACHED_RATES_KEY); } catch { return null; }
+        })();
+        if (!cached) setRates(data.rates);
+        if (!cached) setSources(data.sources);
         setIsOffline(true);
-        setErrorMsg(data.error || '');
+        setErrorMsg('');
       } else {
+        setRates(data.rates);
+        setSources(data.sources);
         setIsOffline(false);
         setErrorMsg('');
-        setLastUpdated(new Date());
+        const checkedAt = data.rates.find(rate => rate.checkedAt)?.checkedAt;
+        setLastUpdated(checkedAt ? new Date(checkedAt) : new Date());
         saveCachedRates(data.rates);
       }
     } catch (err) {
       console.error('Unexpected error in App:', err);
       setIsOffline(true);
-      setErrorMsg('Unexpected system error');
+      setErrorMsg('');
     } finally {
       setIsLoading(false);
     }
