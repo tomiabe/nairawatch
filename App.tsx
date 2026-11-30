@@ -270,13 +270,13 @@ export default function App() {
       const data = await fetchLatestRates();
 
       if (data.isFallback) {
-        // Keep the last verified quotes if this request could only return estimates.
-        // A transient upstream failure should not replace usable cached data.
-        const cached = (() => {
-          try { return window.localStorage.getItem(CACHED_RATES_KEY); } catch { return null; }
-        })();
-        if (!cached) setRates(data.rates);
-        if (!cached) setSources(data.sources);
+        // Keep the last verified quotes during a temporary source outage.
+        let hasCachedQuotes = false;
+        try { hasCachedQuotes = Boolean(window.localStorage.getItem(CACHED_RATES_KEY)); } catch {}
+        if (!hasCachedQuotes) {
+          setRates(data.rates);
+          setSources(data.sources);
+        }
         setIsOffline(true);
         setErrorMsg('');
       } else {

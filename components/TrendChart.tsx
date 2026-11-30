@@ -21,7 +21,7 @@ export const TrendChart: React.FC<TrendChartProps> = ({ points, period, variant 
 
   const width = 760;
   const height = 260;
-  const pad = variant === 'v2' ? 48 : 28;
+  const pad = 28;
 
   const allValues = points.flatMap((p) => [p.buy, p.sell]);
   const min = Math.min(...allValues);
@@ -42,8 +42,8 @@ export const TrendChart: React.FC<TrendChartProps> = ({ points, period, variant 
 
   return (
     <div className="space-y-3">
-      <div className={variant === 'v2' ? 'w-full' : 'w-full overflow-x-auto'}>
-        <svg viewBox={`0 0 ${width} ${height}`} className={variant === 'v2' ? 'w-full' : 'w-full min-w-[560px]'} role="img" aria-label={`${period === '24h' ? 'One day' : 'One week'} rate history chart`}>
+      <div className="w-full overflow-x-auto">
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[560px]">
           {[0, 1, 2, 3, 4].map((line) => {
             const yy = pad + (line / 4) * (height - 2 * pad);
             return (
@@ -58,12 +58,6 @@ export const TrendChart: React.FC<TrendChartProps> = ({ points, period, variant 
                 strokeDasharray={variant === 'v2' ? undefined : '4 4'}
               />
             );
-          })}
-
-          {variant === 'v2' && [0, 2, 4].map((line) => {
-            const yy = pad + (line / 4) * (height - 2 * pad);
-            const value = max - (line / 4) * range;
-            return <text key={`axis-${line}`} x="0" y={yy + 4} fill="currentColor" className="v2-trend-axis" fontSize="12">{Math.round(value).toLocaleString()}</text>;
           })}
 
           {variant !== 'v2' && <path d={path('buy')} fill="none" stroke="#ef4444" strokeWidth="2.5" />}
