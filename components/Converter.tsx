@@ -49,7 +49,7 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
         }
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape' && pickerRef.current) { event.preventDefault(); closePicker(); }
-            if (event.key === 'Tab' && pickerRef.current && window.matchMedia('(max-width: 700px)').matches) {
+            if (event.key === 'Tab' && pickerRef.current && window.matchMedia('(max-width: 900px)').matches) {
                 const elements = Array.from(pickerRef.current.querySelectorAll<HTMLElement>('button, input'));
                 const first = elements[0], last = elements[elements.length - 1];
                 if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -78,10 +78,10 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                     onClick={() => setIsOpen(!isOpen)}
                     aria-expanded={isOpen}
                     aria-label={`${label}: ${selectedCurrency.code}`}
-                    className="w-full bg-slate-100 dark:bg-slate-800 border border-transparent hover:border-emerald-500/50 hover:bg-slate-200 dark:hover:bg-slate-700/50 rounded-xl px-3 py-3 flex items-center justify-between transition-all group"
+                    className="v2-currency-trigger w-full bg-slate-100 dark:bg-slate-800 border border-transparent hover:border-emerald-500/50 hover:bg-slate-200 dark:hover:bg-slate-700/50 rounded-xl px-3 py-3 flex items-center justify-between transition-all group"
                 >
-                    <div className="flex items-center gap-3 overflow-hidden">
-                        <span className="text-2xl flex-shrink-0 leading-none" style={EMOJI_STYLE}>
+                    <div className="flex items-start gap-3 overflow-hidden">
+                        <span className="text-2xl flex-shrink-0 self-start leading-none" style={EMOJI_STYLE}>
                           {selectedCurrency.flag}
                         </span>
                         <div className="text-left min-w-0">
@@ -124,8 +124,8 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                                     }}
                                     className={`w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors ${value === currency.code ? 'bg-emerald-50 dark:bg-emerald-900/20' : ''}`}
                                 >
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-2xl leading-none" style={EMOJI_STYLE}>
+                                    <div className="flex items-start gap-3">
+                                        <span className="text-2xl self-start leading-none" style={EMOJI_STYLE}>
                                           {currency.flag}
                                         </span>
                                         <div className="text-left">

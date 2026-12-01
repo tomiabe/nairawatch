@@ -6,7 +6,6 @@ import { RateCard } from './components/RateCard';
 import { DailySummaryCard, DailySummaryItem } from './components/DailySummaryCard';
 import { TrendModal } from './components/TrendModal';
 import { AlertsModal } from './components/AlertsModal';
-import { ShareModal } from './components/ShareModal';
 import { fetchLatestRates, fetchRateHistory } from './services/geminiService';
 import { CurrencyRate, PriceAlert, TrendPeriod, TrendPoint } from './types';
 import { INITIAL_RATES } from './constants';
@@ -237,7 +236,6 @@ export default function App() {
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [alerts, setAlerts] = useState<PriceAlert[]>(() => loadAlerts());
   const [alertCode, setAlertCode] = useState<string | null>(null);
-  const [showShare, setShowShare] = useState(false);
 
   useEffect(() => {
     if (isDarkMode) {
@@ -384,6 +382,15 @@ export default function App() {
       saveAlerts(next);
       return next;
     });
+  };
+
+  const clearSavedData = () => {
+    setWatchlist([]);
+    setAlerts([]);
+    window.localStorage.removeItem(WATCHLIST_KEY);
+    window.localStorage.removeItem(ALERTS_KEY);
+    window.localStorage.removeItem('nairawatch_default_currency');
+    changeTheme('system');
   };
 
   useEffect(() => {
@@ -570,8 +577,5 @@ export default function App() {
     }, {});
   }, [rates]);
 
-  return <>
-    <V2 rates={rates} watchlist={watchlist} alerts={alerts} history={trendSeriesByCode} period={trendPeriod} setPeriod={setTrendPeriod} toggleWatch={toggleWatch} addAlert={addAlert} removeAlert={removeAlert} sources={sources} offline={isOffline} loading={isLoading} updated={lastUpdated} refresh={() => loadRates(true)} share={() => setShowShare(true)} isDark={isDarkMode} theme={theme} setTheme={changeTheme} toggleTheme={toggleTheme} error={errorMsg} />
-    {showShare && <ShareModal rates={rates} watchlist={watchlist} onClose={() => setShowShare(false)} />}
-  </>;
+  return <V2 rates={rates} watchlist={watchlist} alerts={alerts} history={trendSeriesByCode} period={trendPeriod} setPeriod={setTrendPeriod} toggleWatch={toggleWatch} addAlert={addAlert} removeAlert={removeAlert} sources={sources} offline={isOffline} loading={isLoading} updated={lastUpdated} refresh={() => loadRates(true)} isDark={isDarkMode} theme={theme} setTheme={changeTheme} toggleTheme={toggleTheme} error={errorMsg} clearSavedData={clearSavedData} />;
 }
