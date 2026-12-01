@@ -65,6 +65,7 @@ body {
 }
 .v2-main { position: relative; }
 .v2-sidebar nav button { font-size: 15px; font-weight: 500; }
+.v2-sidebar nav button:hover:not(.active) { background: #1f2937; color: #fff; }
 .v2-sidebar nav button:nth-child(5), .v2-sidebar nav button:nth-child(6) { font-size: 16px; font-weight: 400; }
 .v2-sidebar nav button:nth-child(6) { margin-top: 0; }
 .v2-topbar { position: absolute; top: 40px; right: 48px; padding: 0; z-index: 5; }
