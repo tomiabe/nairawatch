@@ -185,6 +185,28 @@ body {
 .v2-alert-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 .v2-alert-layout .v2-narrow { max-width: none; }
 .v2-alert-aside { padding: 28px; }
+.v2-confirmation-note { display: flex; align-items: center; gap: 12px; margin: 22px 0 12px; }
+.v2-confirmation-note svg { flex: none; }
+.v2-alert-confirmation, .v2-alert-blocked { display: block; }
+.v2-alert-confirmation .v2-sidebar, .v2-alert-blocked .v2-sidebar,
+.v2-alert-confirmation .v2-topbar, .v2-alert-blocked .v2-topbar,
+.v2-alert-confirmation .v2-mobile-nav, .v2-alert-blocked .v2-mobile-nav { display: none; }
+.v2-alert-confirmation .v2-content { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 48px 20px; }
+.v2-alert-confirmation .v2-heading { display: none; }
+.v2-alert-confirmation .v2-confirmation { width: min(100%, 510px); max-width: none; padding: 40px; }
+.v2-confirmation > .v2-button { min-width: 0; width: calc(50% - 8px); margin: 24px 12px 0 0; }
+.v2-confirmation > .v2-button:last-child { margin-right: 0; }
+.v2-alert-blocked .v2-content { width: min(100%, 430px); padding: 56px 20px; }
+.v2-blocked-card { padding: 24px; max-width: none; }
+.v2-blocked-icon, .v2-delete-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; margin-bottom: 24px; }
+.v2-blocked-icon { background: #303457; color: #a5b4fc; }
+.v2-delete-icon { background: #fee2e2; color: #b91c1c; }
+.v2-blocked-note { background: var(--v2-bg); border-radius: 12px; padding: 16px; margin: 24px 0; color: var(--v2-muted); line-height: 1.6; }
+.v2-blocked-card > .v2-button { width: 100%; margin: 12px 0 0; }
+.v2-dialog { border: 1px solid var(--v2-line); }
+.v2-dialog .v2-actions { display: flex; gap: 12px; }
+.v2-dialog .v2-actions .v2-button { flex: 1; margin: 0; }
+.dark .v2-dialog { background: #1f2937; }
 .v2-alert-aside p { font-size: 14px; }
 
 @media (min-width: 901px) and (max-width: 1150px) {
@@ -319,4 +341,36 @@ body {
   .v2-detail-cards .v2-card { min-height: 0; }
   .v2-settings > :nth-child(n) { grid-column: auto; grid-row: auto; }
   .v2-theme-options .selected { color: var(--v2-ink); }
+}
+
+@media (max-width: 900px) {
+  .v2-alert-confirmation .v2-content { display: block; min-height: 100vh; padding: 92px 20px 40px; }
+  .v2-shell.v2-alert-confirmation .v2-content { padding-top: 92px; }
+  .v2-alert-confirmation .v2-narrow { margin-top: 0; }
+  .v2-alert-confirmation .v2-confirmation { padding: 24px; }
+  .v2-alert-confirmation .v2-button { width: 100%; margin: 16px 0 0; }
+  .v2-alert-blocked .v2-content { padding-top: 56px; padding-bottom: 40px; }
+  .v2-shell.v2-alert-blocked .v2-content { padding-top: 104px; }
+  .v2-alert-blocked .v2-heading { margin-bottom: 32px; }
+  .v2-overlay { align-items: start; padding: 76px 20px 20px; background: var(--v2-bg); }
+  .v2-dialog { padding: 24px; }
+  .v2-dialog .v2-actions { display: block; }
+  .v2-dialog .v2-actions .v2-button { width: 100%; margin: 12px 0 0; }
+  .v2-picker-dialog { background: var(--v2-bg) !important; padding: 20px; }
+  .v2-picker-header { display: block; padding: 0 0 28px; }
+  .v2-picker-header button { display: inline-flex; align-items: center; gap: 8px; padding: 0; margin: 34px 0 28px; color: var(--v2-muted); font-size: 14px; }
+  .v2-picker-header h2 { font-size: 26px; font-weight: 600; line-height: 1.2; }
+  .v2-picker-header p { font-size: 14px; color: var(--v2-muted); margin-top: 10px; }
+  .v2-picker-dialog > .sticky { background: transparent; border: 0; padding: 0; margin-bottom: 20px; }
+  .v2-picker-dialog > .sticky input { background: var(--v2-surface); border: 1px solid var(--v2-line); padding-top: 16px; padding-bottom: 16px; }
+  .v2-picker-dialog > .sticky input:focus { box-shadow: 0 0 0 2px #6366f1; outline: none; }
+  .v2-picker-list { flex: 1; min-height: 0; }
+  .v2-picker-list-heading { display: block; padding: 0 0 16px; font-size: 14px; }
+  .v2-picker-list button { min-height: 80px; border: 1px solid var(--v2-line); border-bottom: 0; padding: 16px; background: var(--v2-surface) !important; }
+  .v2-picker-list button:first-of-type { border-radius: 14px 14px 0 0; }
+  .v2-picker-list button:last-of-type { border-bottom: 1px solid var(--v2-line); border-radius: 0 0 14px 14px; }
+  .v2-picker-list button .text-emerald-700, .v2-picker-list button .dark\:text-emerald-400 { color: var(--v2-ink) !important; }
+  .v2-picker-list button > svg { color: #6366f1; }
+  .v2-picker-list button .text-xs { color: var(--v2-muted); }
+  .v2-picker-help { color: var(--v2-muted); font-size: 12px; margin-top: 16px; }
 }

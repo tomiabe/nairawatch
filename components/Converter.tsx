@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowRightLeft, Calculator, Search, Check, ChevronDown, X } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Calculator, Search, Check, ChevronDown } from 'lucide-react';
 import { CurrencyRate, CurrencyCode } from '../types';
 import { EMOJI_STYLE } from './emojiStyles';
 import { convertAmount } from '../services/conversion.js';
@@ -98,7 +98,7 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
 
                 {isOpen && (
                     <div ref={pickerRef} role="dialog" aria-label="Choose a currency" className="v2-picker-dialog absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl ring-1 ring-black/5 z-50 overflow-hidden flex flex-col max-h-[320px] animate-in fade-in zoom-in-95 duration-100">
-                        <div className="v2-picker-header"><strong>Choose a currency</strong><button type="button" onClick={closePicker} aria-label="Close currency picker"><X size={20}/></button></div>
+                        <div className="v2-picker-header"><button type="button" onClick={closePicker}><ArrowLeft size={18}/> Converter</button><h2>Choose a currency</h2><p>Select the currency you want to {includeNaira ? 'convert' : 'buy'}</p></div>
                         <div className="p-2 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
@@ -114,7 +114,7 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                             </div>
                         </div>
 
-                        <div className="overflow-y-auto flex-1 custom-scrollbar">
+                        <div className="overflow-y-auto flex-1 custom-scrollbar v2-picker-list"><strong className="v2-picker-list-heading">Currencies</strong>
                             {filtered.map(currency => (
                                 <button
                                     key={currency.code}
@@ -144,6 +144,7 @@ const CurrencySelect: React.FC<CurrencySelectProps> = ({ label, value, onChange,
                                 </div>
                             )}
                         </div>
+                        <p className="v2-picker-help">Choose a currency to return to the converter</p>
                     </div>
                 )}
             </div>
